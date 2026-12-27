@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CadPro Studio — CRUD de Produtos e Padrões</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: Inter, system-ui, -apple-system, sans-serif; }
+    .tab-active { background-color: #eef2ff; color: #3730a3; font-weight: 600; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+  <div class="min-h-screen flex">
+    <!-- Barra lateral esquerda fixa -->
+    <aside class="w-64 shrink-0 bg-white border-r border-slate-200 flex flex-col justify-between sticky top-0 h-screen">
+      <div>
+        <div class="px-5 py-5 border-b border-slate-100">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm">CP</div>
+            <div>
+              <h1 class="text-sm font-bold text-slate-900 leading-tight">CadPro Studio</h1>
+              <p class="text-[11px] text-slate-500">Catálogo & Padrões</p>
+            </div>
+          </div>
+        </div>
+
+        <nav class="p-3 space-y-1" aria-label="Navegação principal">
+          <button data-tab="producao" class="nav-btn tab-active w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-left transition">
+            <span>Organização de produção</span>
+          </button>
+          <button data-tab="metricas" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-slate-600 hover:bg-slate-100 text-left transition">
+            <span>Métricas</span>
+          </button>
+          <button data-tab="padroes" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-slate-600 hover:bg-slate-100 text-left transition">
+            <span>Padrões de cadastro</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="p-4 border-t border-slate-100 space-y-2">
+        <button id="btn-export-json" class="w-full text-xs py-2 px-3 rounded-lg border border-slate-200 hover:bg-slate-50 font-medium">
+          Exportar JSON
+        </button>
+        <button id="btn-reset-seed" class="w-full text-xs py-2 px-3 rounded-lg text-rose-600 hover:bg-rose-50 font-medium">
+          Restaurar exemplos
+        </button>
+        <p id="save-status" class="text-[11px] text-emerald-600 text-center pt-1">Salvo no localStorage</p>
+      </div>
+    </aside>
+
+    <!-- Conteúdo principal -->
+    <main class="flex-1 p-6 lg:p-8 max-w-6xl">
+      <!-- ABA 1: ORGANIZAÇÃO DE PRODUÇÃO -->
+      <section id="tab-producao" class="tab-panel space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 class="text-2xl font-bold text-slate-900">Organização de produção</h2>
+            <p class="text-sm text-slate-500">Cadastre produtos aplicando automaticamente o modelo de título e formatação do padrão.</p>
+          </div>
+          <div class="flex gap-2">
+            <input id="search-produto" type="text" placeholder="Buscar por SKU ou título..." class="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg w-60" />
+            <button id="btn-novo-produto" class="px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg">
+              + Novo produto
+            </button>
+          </div>
+        </div>
+
+        <!-- Formulário CRUD Produto -->
+        <form id="form-produto" class="hidden bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-sm">
+          <div class="flex items-center justify-between">
+            <h3 id="form-produto-title" class="font-semibold text-slate-900">Novo produto</h3>
+            <button type="button" id="btn-cancel-produto" class="text-xs text-slate-500 hover:text-slate-800">Cancelar</button>
+          </div>
+          <input type="hidden" id="prod-id" />
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Padrão de cadastro</label>
+              <select id="prod-padrao" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">SKU</label>
+              <input id="prod-sku" required placeholder="Ex: REF-900" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Status</label>
+              <select id="prod-status" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white">
+                <option value="Rascunho">Rascunho</option>
+                <option value="Em revisão">Em revisão</option>
+                <option value="Publicado">Publicado</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="prod-atributos-container" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+            <span class="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">Prévia do título gerado</span>
+            <p id="prod-titulo-preview" class="text-sm font-semibold text-slate-900 mt-1">—</p>
+          </div>
+
+          <div class="flex justify-end gap-2">
+            <button type="submit" class="px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg">
+              Salvar produto
+            </button>
+          </div>
+        </form>
+
+        <!-- Tabela de Produtos -->
+        <div class="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <table class="w-full text-sm">
+            <thead class="bg-slate-50 border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
+              <tr>
+                <th class="py-3 px-4">SKU</th>
+                <th class="py-3 px-4">Título gerado</th>
+                <th class="py-3 px-4">Padrão</th>
+                <th class="py-3 px-4">Status</th>
+                <th class="py-3 px-4 text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="produtos-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ABA 2: MÉTRICAS -->
+      <section id="tab-metricas" class="tab-panel hidden space-y-6">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900">Métricas</h2>
+          <p class="text-sm text-slate-500">Acompanhe o volume de produtos, padrões ativos e cobertura de publicação.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white border border-slate-200 rounded-xl p-5">
+            <p class="text-xs text-slate-500">Total de produtos</p>
+            <p id="kpi-produtos" class="text-3xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-white border border-slate-200 rounded-xl p-5">
+            <p class="text-xs text-slate-500">Padrões cadastrados</p>
+            <p id="kpi-padroes" class="text-3xl font-bold text-indigo-600 mt-1">0</p>
+          </div>
+          <div class="bg-white border border-slate-200 rounded-xl p-5">
+            <p class="text-xs text-slate-500">Publicados</p>
+            <p id="kpi-publicados" class="text-3xl font-bold text-emerald-600 mt-1">0</p>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-xl p-5">
+          <h3 class="text-sm font-semibold text-slate-800 mb-4">Produtos por status</h3>
+          <canvas id="chart-status" height="100"></canvas>
+        </div>
+      </section>
+
+      <!-- ABA 3: PADRÕES DE CADASTRO -->
+      <section id="tab-padroes" class="tab-panel hidden space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 class="text-2xl font-bold text-slate-900">Padrões de cadastro</h2>
+            <p class="text-sm text-slate-500">Defina modelos de título e regras de formatação padrão por atributo.</p>
+          </div>
+          <button id="btn-novo-padrao" class="px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg">
+            + Novo padrão
+          </button>
+        </div>
+
+        <form id="form-padrao" class="hidden bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-sm">
+          <div class="flex items-center justify-between">
+            <h3 id="form-padrao-title" class="font-semibold text-slate-900">Novo padrão</h3>
+            <button type="button" id="btn-cancel-padrao" class="text-xs text-slate-500 hover:text-slate-800">Cancelar</button>
+          </div>
+          <input type="hidden" id="pad-id" />
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Nome do padrão</label>
+              <input id="pad-nome" required placeholder="Ex: Split Inverter" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Modelo de título (use {chave})</label>
+              <input id="pad-template" required placeholder="{marca} {modelo} {btu} {voltagem}" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg" />
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-600 uppercase">Atributos e formatação</span>
+              <button type="button" id="btn-add-attr" class="text-xs px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 font-medium">+ Atributo</button>
+            </div>
+            <div id="pad-attrs-list" class="space-y-2"></div>
+          </div>
+
+          <div class="flex justify-end">
+            <button type="submit" class="px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg">
+              Salvar padrão
+            </button>
+          </div>
+        </form>
+
+        <div id="padroes-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="fixed bottom-5 right-5 hidden bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-lg"></div>
+
+  <script>
+    const STORAGE_KEY = 'cadpro_studio_v1';
+
+    const SEED = {
+      padroes: [
+        {
+          id: 'pad-1',
+          nome: 'Ar-Condicionado Split',
+          template: '{marca} {modelo} {capacidade} {voltagem}',
+          atributos: [
+            { chave: 'marca', rotulo: 'Marca', formato: 'upper' },
+            { chave: 'modelo', rotulo: 'Modelo', formato: 'title' },
+            { chave: 'capacidade', rotulo: 'Capacidade', formato: 'upper' },
+            { chave: 'voltagem', rotulo: 'Voltagem', formato: 'upper' }
+          ]
+        }
+      ],
+      produtos: [
+        {
+          id: 'prod-1',
+          padraoId: 'pad-1',
+          sku: 'SPLIT-12K-220',
+          status: 'Publicado',
+          valores: { marca: 'lg', modelo: 'dual inverter', capacidade: '12000 btus', voltagem: '220v' }
+        },
+        {
+          id: 'prod-2',
+          padraoId: 'pad-1',
+          sku: 'SPLIT-09K-127',
+          status: 'Em revisão',
+          valores: { marca: 'midea', modelo: 'xtreme save', capacidade: '9000 btus', voltagem: '127v' }
+        }
+      ]
+    };
+
+    let state = loadState();
+    let chartInstance = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(SEED);
+        const parsed = JSON.parse(raw);
+        return {
+          padroes: Array.isArray(parsed.padroes) ? parsed.padroes : structuredClone(SEED.padroes),
+          produtos: Array.isArray(parsed.produtos) ? parsed.produtos : structuredClone(SEED.produtos)
+        };
+      } catch {
+        return structuredClone(SEED);
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const el = document.getElementById('save-status');
+      el.textContent = 'Salvo às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function formatValue(val, formato) {
+      const s = String(val || '').trim();
+      if (!s) return '';
+      if (formato === 'upper') return s.toUpperCase();
+      if (formato === 'lower') return s.toLowerCase();
+      return s.replace(/\w\S*/g, w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+    }
+
+    function buildTitle(padrao, valores) {
+      if (!padrao) return 'Sem padrão';
+      let out = padrao.template;
+      (padrao.atributos || []).forEach(attr => {
+        const formatted = formatValue(valores?.[attr.chave], attr.formato);
+        out = out.replaceAll(`{${attr.chave}}`, formatted);
+      });
+      return out.replace(/\{[^}]+\}/g, '').replace(/\s+/g, ' ').trim() || 'Sem título';
+    }
+
+    // Navegação lateral
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('tab-active', 'text-slate-900'));
+        btn.classList.add('tab-active');
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById(`tab-${tab}`).classList.remove('hidden');
+        if (tab === 'metricas') renderMetrics();
+      });
+    });
+
+    // Render Produtos
+    function renderProdutos() {
+      const q = document.getElementById('search-produto').value.trim().toLowerCase();
+      const tbody = document.getElementById('produtos-tbody');
+      const filtered = state.produtos.filter(p => {
+        const pad = state.padroes.find(x => x.id === p.padraoId);
+        const title = buildTitle(pad, p.valores).toLowerCase();
+        return p.sku.toLowerCase().includes(q) || title.includes(q);
+      });
+
+      tbody.innerHTML = filtered.map(p => {
+        const pad = state.padroes.find(x => x.id === p.padraoId);
+        const title = buildTitle(pad, p.valores);
+        return `
+          <tr>
+            <td class="py-3 px-4 font-mono text-xs">${p.sku}</td>
+            <td class="py-3 px-4 font-medium text-slate-900">${title}</td>
+            <td class="py-3 px-4 text-slate-600">${pad ? pad.nome : '—'}</td>
+            <td class="py-3 px-4"><span class="px-2 py-1 text-xs rounded-full bg-slate-100">${p.status}</span></td>
+            <td class="py-3 px-4 text-right space-x-2">
+              <button onclick="editProduto('${p.id}')" class="text-indigo-600 hover:underline text-xs font-medium">Editar</button>
+              <button onclick="deleteProduto('${p.id}')" class="text-rose-600 hover:underline text-xs font-medium">Excluir</button>
+            </td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="5" class="py-8 text-center text-slate-400">Nenhum produto encontrado.</td></tr>`;
+    }
+
+    function fillPadraoSelect(selectedId) {
+      const sel = document.getElementById('prod-padrao');
+      sel.innerHTML = state.padroes.map(p => `<option value="${p.id}" ${p.id === selectedId ? 'selected' : ''}>${p.nome}</option>`).join('');
+    }
+
+    function renderProdutoInputs(valores = {}) {
+      const padId = document.getElementById('prod-padrao').value;
+      const pad = state.padroes.find(p => p.id === padId);
+      const container = document.getElementById('prod-atributos-container');
+      if (!pad) {
+        container.innerHTML = '';
+        return;
+      }
+      container.innerHTML = (pad.atributos || []).map(attr => `
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">${attr.rotulo} <span class="text-slate-400">(${attr.formato})</span></label>
+          <input data-attr="${attr.chave}" value="${valores[attr.chave] || ''}" class="attr-input w-full px-3 py-2 text-sm border border-slate-200 rounded-lg" />
+        </div>
+      `).join('');
+
+      const updatePreview = () => {
+        const vals = {};
+        container.querySelectorAll('.attr-input').forEach(inp => { vals[inp.dataset.attr] = inp.value; });
+        document.getElementById('prod-titulo-preview').textContent = buildTitle(pad, vals);
+      };
+      container.querySelectorAll('.attr-input').forEach(inp => inp.addEventListener('input', updatePreview));
+      updatePreview();
+    }
+
+    document.getElementById('btn-novo-produto').addEventListener('click', () => {
+      document.getElementById('form-produto').classList.remove('hidden');
+      document.getElementById('form-produto-title').textContent = 'Novo produto';
+      document.getElementById('prod-id').value = '';
+      document.getElementById('prod-sku').value = '';
+      document.getElementById('prod-status').value = 'Rascunho';
+      fillPadraoSelect(state.padroes[0]?.id);
+      renderProdutoInputs({});
+    });
+
+    document.getElementById('btn-cancel-produto').addEventListener('click', () => {
+      document.getElementById('form-produto').classList.add('hidden');
+    });
+
+    document.getElementById('prod-padrao').addEventListener('change', () => renderProdutoInputs({}));
+
+    document.getElementById('form-produto').addEventListener('submit', e => {
+      e.preventDefault();
+      const id = document.getElementById('prod-id').value || 'prod-' + Date.now();
+      const padraoId = document.getElementById('prod-padrao').value;
+      const sku = document.getElementById('prod-sku').value.trim();
+      const status = document.getElementById('prod-status').value;
+      const valores = {};
+      document.querySelectorAll('#prod-atributos-container .attr-input').forEach(inp => {
+        valores[inp.dataset.attr] = inp.value;
+      });
+
+      const item = { id, padraoId, sku, status, valores };
+      const idx = state.produtos.findIndex(p => p.id === id);
+      if (idx >= 0) state.produtos[idx] = item;
+      else state.produtos.unshift(item);
+
+      saveState();
+      renderProdutos();
+      document.getElementById('form-produto').classList.add('hidden');
+      toast('Produto salvo.');
+    });
+
+    window.editProduto = id => {
+      const p = state.produtos.find(x => x.id === id);
+      if (!p) return;
+      document.getElementById('form-produto').classList.remove('hidden');
+      document.getElementById('form-produto-title').textContent = 'Editar produto';
+      document.getElementById('prod-id').value = p.id;
+      document.getElementById('prod-sku').value = p.sku;
+      document.getElementById('prod-status').value = p.status;
+      fillPadraoSelect(p.padraoId);
+      renderProdutoInputs(p.valores);
+    };
+
+    window.deleteProduto = id => {
+      state.produtos = state.produtos.filter(p => p.id !== id);
+      saveState();
+      renderProdutos();
+      toast('Produto removido.');
+    };
+
+    document.getElementById('search-produto').addEventListener('input', renderProdutos);
+
+    // Render Padrões
+    function addAttrRow(attr = { chave: '', rotulo: '', formato: 'title' }) {
+      const row = document.createElement('div');
+      row.className = 'grid grid-cols-1 sm:grid-cols-4 gap-2 attr-row';
+      row.innerHTML = `
+        <input placeholder="chave (ex: marca)" value="${attr.chave}" class="attr-chave px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg" />
+        <input placeholder="rótulo (ex: Marca)" value="${attr.rotulo}" class="attr-rotulo px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg" />
+        <select class="attr-formato px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg bg-white">
+          <option value="title" ${attr.formato === 'title' ? 'selected' : ''}>Title Case</option>
+          <option value="upper" ${attr.formato === 'upper' ? 'selected' : ''}>UPPERCASE</option>
+          <option value="lower" ${attr.formato === 'lower' ? 'selected' : ''}>lowercase</option>
+        </select>
+        <button type="button" class="text-xs text-rose-600 hover:bg-rose-50 rounded-lg" onclick="this.parentElement.remove()">Remover</button>
+      `;
+      document.getElementById('pad-attrs-list').appendChild(row);
+    }
+
+    function renderPadroes() {
+      const grid = document.getElementById('padroes-grid');
+      grid.innerHTML = state.padroes.map(p => `
+        <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="font-semibold text-slate-900">${p.nome}</h3>
+              <p class="text-xs font-mono text-indigo-700 bg-indigo-50 inline-block px-2 py-0.5 rounded mt-1">${p.template}</p>
+            </div>
+            <div class="space-x-2">
+              <button onclick="editPadrao('${p.id}')" class="text-xs text-indigo-600 hover:underline font-medium">Editar</button>
+              <button onclick="deletePadrao('${p.id}')" class="text-xs text-rose-600 hover:underline font-medium">Excluir</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${(p.atributos || []).map(a => `<span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700">${a.rotulo}: ${a.formato}</span>`).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('btn-novo-padrao').addEventListener('click', () => {
+      document.getElementById('form-padrao').classList.remove('hidden');
+      document.getElementById('form-padrao-title').textContent = 'Novo padrão';
+      document.getElementById('pad-id').value = '';
+      document.getElementById('pad-nome').value = '';
+      document.getElementById('pad-template').value = '';
+      document.getElementById('pad-attrs-list').innerHTML = '';
+      addAttrRow();
+    });
+
+    document.getElementById('btn-cancel-padrao').addEventListener('click', () => {
+      document.getElementById('form-padrao').classList.add('hidden');
+    });
+
+    document.getElementById('btn-add-attr').addEventListener('click', () => addAttrRow());
+
+    document.getElementById('form-padrao').addEventListener('submit', e => {
+      e.preventDefault();
+      const id = document.getElementById('pad-id').value || 'pad-' + Date.now();
+      const nome = document.getElementById('pad-nome').value.trim();
+      const template = document.getElementById('pad-template').value.trim();
+      const atributos = [...document.querySelectorAll('#pad-attrs-list .attr-row')].map(r => ({
+        chave: r.querySelector('.attr-chave').value.trim().toLowerCase(),
+        rotulo: r.querySelector('.attr-rotulo').value.trim(),
+        formato: r.querySelector('.attr-formato').value
+      })).filter(a => a.chave && a.rotulo);
+
+      const item = { id, nome, template, atributos };
+      const idx = state.padroes.findIndex(p => p.id === id);
+      if (idx >= 0) state.padroes[idx] = item;
+      else state.padroes.push(item);
+
+      saveState();
+      renderPadroes();
+      document.getElementById('form-padrao').classList.add('hidden');
+      toast('Padrão salvo.');
+    });
+
+    window.editPadrao = id => {
+      const p = state.padroes.find(x => x.id === id);
+      if (!p) return;
+      document.getElementById('form-padrao').classList.remove('hidden');
+      document.getElementById('form-padrao-title').textContent = 'Editar padrão';
+      document.getElementById('pad-id').value = p.id;
+      document.getElementById('pad-nome').value = p.nome;
+      document.getElementById('pad-template').value = p.template;
+      document.getElementById('pad-attrs-list').innerHTML = '';
+      (p.atributos || []).forEach(a => addAttrRow(a));
+    };
+
+    window.deletePadrao = id => {
+      state.padroes = state.padroes.filter(p => p.id !== id);
+      saveState();
+      renderPadroes();
+      toast('Padrão removido.');
+    };
+
+    // Métricas
+    function renderMetrics() {
+      const total = state.produtos.length;
+      const publicados = state.produtos.filter(p => p.status === 'Publicado').length;
+      const revisao = state.produtos.filter(p => p.status === 'Em revisão').length;
+      const rascunho = state.produtos.filter(p => p.status === 'Rascunho').length;
+
+      document.getElementById('kpi-produtos').textContent = total;
+      document.getElementById('kpi-padroes').textContent = state.padroes.length;
+      document.getElementById('kpi-publicados').textContent = publicados;
+
+      if (typeof Chart === 'undefined') return;
+      const ctx = document.getElementById('chart-status');
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['Rascunho', 'Em revisão', 'Publicado'],
+          datasets: [{
+            label: 'Produtos',
+            data: [rascunho, revisao, publicados],
+            backgroundColor: ['#94a3b8', '#6366f1', '#10b981'],
+            borderRadius: 6
+          }]
+        },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+      });
+    }
+
+    document.getElementById('btn-export-json').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'cadpro-backup.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('JSON exportado.');
+    });
+
+    document.getElementById('btn-reset-seed').addEventListener('click', () => {
+      state = structuredClone(SEED);
+      saveState();
+      renderProdutos();
+      renderPadroes();
+      renderMetrics();
+      toast('Dados de exemplo restaurados.');
+    });
+
+    renderProdutos();
+    renderPadroes();
+  </script>
+</body>
+</html>
